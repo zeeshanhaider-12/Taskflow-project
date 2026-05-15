@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TASKFLOW</title>
+  </head>
+  <body>
+    <script>
+      (function () {
+        try {
+          var session = JSON.parse(localStorage.getItem("taskflow_session") || "null");
+          window.location.replace(session && session.userId ? "dashboard.html" : "login.html");
+        } catch (error) {
+          window.location.replace("login.html");
+        }
+      })();
+    </script>
+  </body>
+</html>
