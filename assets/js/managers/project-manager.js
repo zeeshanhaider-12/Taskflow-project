@@ -104,7 +104,8 @@
       updatedAt: nowIso(),
     };
 
-    updateDb((db) => {
+    return updateDb(
+      (db) => {
       const selectedIds = Array.from(
         new Set(
           (data.memberIds || []).filter((userId) => {
@@ -133,14 +134,16 @@
         createdAt: nowIso(),
       });
       return db;
+    },
+      { scope: ["projects", "projectMembers", "activityLogs"] }
+    ).then(function () {
+      return nextProject;
     });
-
-    return nextProject;
   }
 
   function updateProject(projectId, updates, currentUser) {
     assertProjectManager(currentUser, "Only admins can update projects.");
-    updateDb((db) => {
+    return updateDb((db) => {
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) return db;
       project.name = String(updates.name !== undefined ? updates.name : project.name).trim();
@@ -173,7 +176,7 @@
 
   function saveProjectMembers(projectId, memberIds, currentUser) {
     assertProjectManager(currentUser, "Only admins can update project members.");
-    updateDb((db) => {
+    return updateDb((db) => {
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) return db;
       const existingIds = db.projectMembers
@@ -226,7 +229,7 @@
 
   function deleteProject(projectId, currentUser) {
     assertProjectManager(currentUser, "Only admins can delete projects.");
-    updateDb((db) => {
+    return updateDb((db) => {
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) return db;
       db.projects = db.projects.filter((project) => project.id !== projectId);
@@ -254,7 +257,7 @@
           projectTasks.reduce((sum, task) => sum + Number(task.progress || 0), 0) / projectTasks.length
         )
       : 0;
-    updateDb((nextDb) => {
+    return updateDb((nextDb) => {
       const project = nextDb.projects.find((item) => item.id === projectId);
       if (project) {
         project.progress = progress;
@@ -264,8 +267,9 @@
         }
       }
       return nextDb;
+    }).then(function () {
+      return progress;
     });
-    return progress;
   }
 
   function getProjectStats(projectId) {

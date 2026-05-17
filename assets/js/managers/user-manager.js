@@ -57,7 +57,7 @@
       status: "active",
       createdAt: nowIso(),
     };
-    updateDb((db) => {
+    return updateDb((db) => {
       user.email = ensureEmailAvailable(db, user.email, "");
       db.users.push(user);
       db.activityLogs.unshift({
@@ -68,13 +68,14 @@
         createdAt: nowIso(),
       });
       return db;
+    }).then(function () {
+      return user;
     });
-    return user;
   }
 
   function updateUser(userId, updates, currentUser) {
     assertTeamManager(currentUser, "Only admins can update users.");
-    updateDb((db) => {
+    return updateDb((db) => {
       const user = db.users.find((item) => item.id === userId);
       if (!user) return db;
       if (updates.email !== undefined) {
@@ -104,7 +105,7 @@
 
   function updateOwnProfile(userId, updates, currentUser) {
     assertOwnAccount(userId, currentUser, "You can only update your own profile.");
-    updateDb((db) => {
+    return updateDb((db) => {
       const user = db.users.find((item) => item.id === userId);
       if (!user) return db;
       if (updates.email !== undefined) {
@@ -127,7 +128,7 @@
 
   function updateOwnPassword(userId, currentPassword, nextPassword, currentUser) {
     assertOwnAccount(userId, currentUser, "You can only update your own password.");
-    updateDb((db) => {
+    return updateDb((db) => {
       const user = db.users.find((item) => item.id === userId);
       if (!user) return db;
       if (user.password !== String(currentPassword || "").trim()) {

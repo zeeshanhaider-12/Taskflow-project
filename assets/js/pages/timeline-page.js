@@ -68,14 +68,16 @@
         ui.showToast("Due date cannot be earlier than start date.", "error");
         return;
       }
-      try {
-        managers.task.updateTask(taskId, { startDate, dueDate }, currentUser);
-        ui.closeModal();
-        ui.showToast("Timeline updated.", "success");
-        render();
-      } catch (error) {
-        ui.showToast(error.message || "Unable to update timeline dates.", "error");
-      }
+      managers.task
+        .updateTask(taskId, { startDate, dueDate }, currentUser)
+        .then(function () {
+          ui.closeModal();
+          ui.showToast("Timeline updated.", "success");
+          render();
+        })
+        .catch(function (error) {
+          ui.showToast(error.message || "Unable to update timeline dates.", "error");
+        });
     });
   }
 

@@ -176,14 +176,24 @@
         return;
       }
 
-      try {
-        managers.project.createProject(payload, currentUser);
-        ui.closeModal();
-        ui.showToast("Project created successfully.", "success");
-        render(currentQuery);
-      } catch (error) {
-        ui.showToast(error.message || "Unable to create the project.", "error");
-      }
+      ui.setFormBusy(form, true, "Creating...");
+
+      managers.project
+        .createProject(payload, currentUser)
+        .then(function () {
+          ui.closeModal();
+          ui.showToast("Project created successfully.", "success");
+          render(currentQuery);
+        })
+        .catch(function (error) {
+          ui.showToast(error.message || "Unable to create the project.", "error");
+        })
+        .finally(function () {
+          ui.setFormBusy(form, false);
+          if (TaskFlow.ui && typeof TaskFlow.ui.hidePageLoader === "function") {
+            TaskFlow.ui.hidePageLoader();
+          }
+        });
     });
   }
 

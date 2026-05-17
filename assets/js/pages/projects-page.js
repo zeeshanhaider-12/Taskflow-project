@@ -160,21 +160,34 @@
       }
 
       const projectId = formData.get("projectId");
-      try {
-        if (projectId) {
-          managers.project.updateProject(projectId, payload, currentUser);
-          managers.project.saveProjectMembers(projectId, payload.memberIds, currentUser);
-          ui.showToast("Project updated successfully.", "success");
-        } else {
-          managers.project.createProject(payload, currentUser);
-          ui.showToast("Project created successfully.", "success");
-        }
+      ui.setFormBusy(form, true, projectId ? "Saving..." : "Creating...");
 
-        ui.closeModal();
-        render();
-      } catch (error) {
-        ui.showToast(error.message || "Unable to save the project.", "error");
-      }
+      const savePromise = projectId
+        ? managers.project
+            .updateProject(projectId, payload, currentUser)
+            .then(function () {
+              return managers.project.saveProjectMembers(projectId, payload.memberIds, currentUser);
+            })
+        : managers.project.createProject(payload, currentUser);
+
+      savePromise
+        .then(function () {
+          ui.closeModal();
+          ui.showToast(
+            projectId ? "Project updated successfully." : "Project created successfully.",
+            "success"
+          );
+          render();
+        })
+        .catch(function (error) {
+          ui.showToast(error.message || "Unable to save the project.", "error");
+        })
+        .finally(function () {
+          ui.setFormBusy(form, false);
+          if (TaskFlow.ui && typeof TaskFlow.ui.hidePageLoader === "function") {
+            TaskFlow.ui.hidePageLoader();
+          }
+        });
     });
   }
 
@@ -290,13 +303,15 @@
       button.addEventListener("click", function () {
         const projectId = button.getAttribute("data-delete-project");
         if (window.confirm("Delete this project and all its tasks?")) {
-          try {
-            managers.project.deleteProject(projectId, currentUser);
-            ui.showToast("Project deleted.", "success");
-            render();
-          } catch (error) {
-            ui.showToast(error.message || "Unable to delete the project.", "error");
-          }
+          managers.project
+            .deleteProject(projectId, currentUser)
+            .then(function () {
+              ui.showToast("Project deleted.", "success");
+              render();
+            })
+            .catch(function (error) {
+              ui.showToast(error.message || "Unable to delete the project.", "error");
+            });
         }
       });
     });

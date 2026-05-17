@@ -305,6 +305,30 @@
     return `<div class="empty-state">${escapeHtml(message)}</div>`;
   }
 
+  function setFormBusy(form, isBusy, busyLabel) {
+    if (!form) return;
+    const submitButton = form.querySelector('[type="submit"]');
+    if (!submitButton) return;
+    if (isBusy) {
+      if (!submitButton.dataset.defaultLabel) {
+        submitButton.dataset.defaultLabel = submitButton.textContent || "Save";
+      }
+      submitButton.disabled = true;
+      submitButton.textContent = busyLabel || "Saving...";
+      form.querySelectorAll("input, select, textarea, button").forEach(function (field) {
+        if (field !== submitButton) {
+          field.disabled = true;
+        }
+      });
+      return;
+    }
+    submitButton.disabled = false;
+    submitButton.textContent = submitButton.dataset.defaultLabel || submitButton.textContent;
+    form.querySelectorAll("input, select, textarea, button").forEach(function (field) {
+      field.disabled = false;
+    });
+  }
+
   TaskFlow.ui = {
     applyShellTheme,
     renderShell,
@@ -314,6 +338,7 @@
     navigateWithLoader,
     openModal,
     closeModal,
+    setFormBusy,
     badgeClass,
     renderAvatarGroup,
     renderEmptyState,

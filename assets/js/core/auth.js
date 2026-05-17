@@ -1,45 +1,37 @@
 (function () {
   const TaskFlow = (window.TaskFlow = window.TaskFlow || {});
-  const { readDb, readSession, writeSession, clearSession } = TaskFlow.storage;
+  const { clearSession, requestSync, loadDatabase, clearDbCache } = TaskFlow.storage;
   const { canAccessPage } = TaskFlow.permissions;
   const { ensureSeedData } = TaskFlow.seed;
 
   function getCurrentUser() {
-    ensureSeedData();
-    const session = readSession();
-    if (!session || !session.userId) return null;
-    const db = readDb();
-    return db.users.find((user) => user.id === session.userId && user.status === "active") || null;
+    const response = requestSync("auth/session.php", "GET");
+    if (!response.success || !response.user) {
+      return null;
+    }
+    return response.user;
   }
 
   function login(identifier, password) {
     ensureSeedData();
-    const db = readDb();
-    const user = db.users.find((item) => {
-      const normalizedIdentifier = String(identifier || "").trim().toLowerCase();
-      return (
-        item.status === "active" &&
-        (item.email.toLowerCase() === normalizedIdentifier ||
-          item.name.toLowerCase() === normalizedIdentifier) &&
-        item.password === password
-      );
+    const response = requestSync("auth/login.php", "POST", {
+      identifier,
+      password,
     });
 
-    if (!user) {
+    if (!response.success || !response.user) {
       return {
         success: false,
-        message: "Invalid email or password.",
+        message: response.message || "Invalid email or password.",
       };
     }
 
-    writeSession({
-      userId: user.id,
-      loginAt: new Date().toISOString(),
-    });
+    clearDbCache();
+    loadDatabase();
 
     return {
       success: true,
-      user,
+      user: response.user,
     };
   }
 
@@ -69,6 +61,8 @@
       window.location.href = "login.html";
       return null;
     }
+
+    loadDatabase();
 
     if (pageName && !canAccessPage(user, pageName)) {
       window.location.href = "dashboard.html";

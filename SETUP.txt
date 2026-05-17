@@ -1,0 +1,23 @@
+TASKFLOW - XAMPP Setup Guide (Student)
+
+1) Install XAMPP and open XAMPP Control Panel
+2) Start Apache and MySQL
+3) Copy this TaskFlow folder to:
+   C:\xampp\htdocs\TaskFlow
+4) Open browser: http://localhost/phpmyadmin
+5) Click Import and choose:
+   database/taskflow.sql
+6) Test PHP connection:
+   http://localhost/TaskFlow/api/test.php
+7) Open the app:
+   http://localhost/TaskFlow/login.html
+
+Default admin login:
+   Email: admin@gmail.com
+   Password: admin123
+
+Important:
+- Do not open HTML files directly with file://
+- Always use http://localhost/TaskFlow/...
+- If database connection fails, check MySQL is running in XAMPP
+- If api/config.php password is not empty on your PC, update $DB_PASS

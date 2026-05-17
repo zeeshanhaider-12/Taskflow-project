@@ -66,8 +66,8 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       const formData = new FormData(form);
-      try {
-        managers.user.createUser(
+      managers.user
+        .createUser(
           {
             name: formData.get("name"),
             email: formData.get("email"),
@@ -75,13 +75,15 @@
             role: formData.get("role"),
           },
           currentUser
-        );
-        ui.closeModal();
-        ui.showToast("User created successfully.", "success");
-        render();
-      } catch (error) {
-        ui.showToast(error.message || "Unable to create the user.", "error");
-      }
+        )
+        .then(function () {
+          ui.closeModal();
+          ui.showToast("User created successfully.", "success");
+          render();
+        })
+        .catch(function (error) {
+          ui.showToast(error.message || "Unable to create the user.", "error");
+        });
     });
   }
 
@@ -230,38 +232,42 @@
     pageContent.querySelectorAll("[data-toggle-role]").forEach((button) => {
       button.addEventListener("click", function () {
         const user = managers.user.getUserById(button.getAttribute("data-toggle-role"));
-        try {
-          managers.user.updateUser(
+        managers.user
+          .updateUser(
             user.id,
             {
               role: user.role === "admin" ? "user" : "admin",
             },
             currentUser
-          );
-          ui.showToast("User role updated.", "success");
-          render();
-        } catch (error) {
-          ui.showToast(error.message || "Unable to update the user role.", "error");
-        }
+          )
+          .then(function () {
+            ui.showToast("User role updated.", "success");
+            render();
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to update the user role.", "error");
+          });
       });
     });
 
     pageContent.querySelectorAll("[data-toggle-status]").forEach((button) => {
       button.addEventListener("click", function () {
         const user = managers.user.getUserById(button.getAttribute("data-toggle-status"));
-        try {
-          managers.user.updateUser(
+        managers.user
+          .updateUser(
             user.id,
             {
               status: user.status === "active" ? "inactive" : "active",
             },
             currentUser
-          );
-          ui.showToast("User status updated.", "success");
-          render();
-        } catch (error) {
-          ui.showToast(error.message || "Unable to update the user status.", "error");
-        }
+          )
+          .then(function () {
+            ui.showToast("User status updated.", "success");
+            render();
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to update the user status.", "error");
+          });
       });
     });
   }

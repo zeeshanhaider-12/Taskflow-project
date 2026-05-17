@@ -140,7 +140,18 @@
           </div>
           <div class="form-group full">
             <label>Progress</label>
-            <input name="progress" type="range" min="0" max="100" value="${task ? task.progress : 0}" ${editable ? "" : "disabled"} />
+            <div class="progress-range-row">
+              <input
+                id="task-progress-range"
+                name="progress"
+                type="range"
+                min="0"
+                max="100"
+                value="${task ? task.progress : 0}"
+                ${editable ? "" : "disabled"}
+              />
+              <span id="task-progress-value" class="progress-range-value">${task ? task.progress : 0}%</span>
+            </div>
             <div class="hint">Move to update completion percentage.</div>
           </div>
           ${
@@ -316,16 +327,28 @@
     if (deleteButton) {
       deleteButton.addEventListener("click", function () {
         if (window.confirm("Delete this task?")) {
-          try {
-            managers.task.deleteTask(deleteButton.getAttribute("data-delete-task"), currentUser);
-            ui.closeModal();
-            ui.showToast("Task deleted.", "success");
-            render();
-          } catch (error) {
-            ui.showToast(error.message || "Unable to delete the task.", "error");
-          }
+          managers.task
+            .deleteTask(deleteButton.getAttribute("data-delete-task"), currentUser)
+            .then(function () {
+              ui.closeModal();
+              ui.showToast("Task deleted.", "success");
+              render();
+            })
+            .catch(function (error) {
+              ui.showToast(error.message || "Unable to delete the task.", "error");
+            });
         }
       });
+    }
+
+    const progressRange = document.getElementById("task-progress-range");
+    const progressValue = document.getElementById("task-progress-value");
+    if (progressRange && progressValue) {
+      const syncProgressLabel = function () {
+        progressValue.textContent = `${progressRange.value}%`;
+      };
+      progressRange.addEventListener("input", syncProgressLabel);
+      syncProgressLabel();
     }
 
     const form = document.getElementById("task-form");
@@ -354,21 +377,20 @@
           return;
         }
 
-        try {
-          const existingTaskId = formData.get("taskId");
-          if (existingTaskId) {
-            managers.task.updateTask(existingTaskId, payload, currentUser);
-            ui.showToast("Task updated.", "success");
-          } else {
-            managers.task.createTask(payload, currentUser);
-            ui.showToast("Task created.", "success");
-          }
+        const existingTaskId = formData.get("taskId");
+        const savePromise = existingTaskId
+          ? managers.task.updateTask(existingTaskId, payload, currentUser)
+          : managers.task.createTask(payload, currentUser);
 
-          ui.closeModal();
-          render();
-        } catch (error) {
-          ui.showToast(error.message || "Unable to save the task.", "error");
-        }
+        savePromise
+          .then(function () {
+            ui.closeModal();
+            ui.showToast(existingTaskId ? "Task updated." : "Task created.", "success");
+            render();
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to save the task.", "error");
+          });
       });
     }
 
@@ -377,23 +399,27 @@
       subtaskForm.addEventListener("submit", function (event) {
         event.preventDefault();
         const formData = new FormData(subtaskForm);
-        try {
-          managers.task.addSubtask(task.id, formData.get("title"), currentUser);
-          openTaskModal(task.id);
-        } catch (error) {
-          ui.showToast(error.message || "Unable to add the subtask.", "error");
-        }
+        managers.task
+          .addSubtask(task.id, formData.get("title"), currentUser)
+          .then(function () {
+            openTaskModal(task.id);
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to add the subtask.", "error");
+          });
       });
     }
 
     document.querySelectorAll("[data-subtask-id]").forEach((checkbox) => {
       checkbox.addEventListener("change", function () {
-        try {
-          managers.task.toggleSubtask(task.id, checkbox.getAttribute("data-subtask-id"), currentUser);
-          openTaskModal(task.id);
-        } catch (error) {
-          ui.showToast(error.message || "Unable to update the subtask.", "error");
-        }
+        managers.task
+          .toggleSubtask(task.id, checkbox.getAttribute("data-subtask-id"), currentUser)
+          .then(function () {
+            openTaskModal(task.id);
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to update the subtask.", "error");
+          });
       });
     });
 
@@ -402,12 +428,14 @@
       commentForm.addEventListener("submit", function (event) {
         event.preventDefault();
         const formData = new FormData(commentForm);
-        try {
-          managers.comment.addComment(task.id, formData.get("content"), currentUser.id);
-          openTaskModal(task.id);
-        } catch (error) {
-          ui.showToast(error.message || "Unable to add the comment.", "error");
-        }
+        managers.comment
+          .addComment(task.id, formData.get("content"), currentUser.id)
+          .then(function () {
+            openTaskModal(task.id);
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to add the comment.", "error");
+          });
       });
     }
 
@@ -415,16 +443,14 @@
       replyForm.addEventListener("submit", function (event) {
         event.preventDefault();
         const formData = new FormData(replyForm);
-        try {
-          managers.comment.addReply(
-            replyForm.getAttribute("data-reply-form"),
-            formData.get("content"),
-            currentUser.id
-          );
-          openTaskModal(task.id);
-        } catch (error) {
-          ui.showToast(error.message || "Unable to reply to the comment.", "error");
-        }
+        managers.comment
+          .addReply(replyForm.getAttribute("data-reply-form"), formData.get("content"), currentUser.id)
+          .then(function () {
+            openTaskModal(task.id);
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to reply to the comment.", "error");
+          });
       });
     });
   }
@@ -523,13 +549,15 @@
           ui.showToast("You do not have permission to move this task.", "error");
           return;
         }
-        try {
-          managers.task.updateTaskStatus(taskId, column.getAttribute("data-status-drop"), currentUser);
-          ui.showToast("Task status updated.", "success");
-          render();
-        } catch (error) {
-          ui.showToast(error.message || "Unable to update task status.", "error");
-        }
+        managers.task
+          .updateTaskStatus(taskId, column.getAttribute("data-status-drop"), currentUser)
+          .then(function () {
+            ui.showToast("Task status updated.", "success");
+            render();
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to update task status.", "error");
+          });
       });
     });
   }

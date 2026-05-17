@@ -81,20 +81,22 @@
       profileForm.addEventListener("submit", function (event) {
         event.preventDefault();
         const formData = new FormData(profileForm);
-        try {
-          managers.user.updateOwnProfile(
+        managers.user
+          .updateOwnProfile(
             currentUser.id,
             {
               name: formData.get("name"),
               email: formData.get("email"),
             },
             currentUser
-          );
-          ui.showToast("Profile updated successfully.", "success");
-          render();
-        } catch (error) {
-          ui.showToast(error.message || "Unable to update profile.", "error");
-        }
+          )
+          .then(function () {
+            ui.showToast("Profile updated successfully.", "success");
+            render();
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to update profile.", "error");
+          });
       });
     }
 
@@ -117,13 +119,15 @@
           return;
         }
 
-        try {
-          managers.user.updateOwnPassword(currentUser.id, currentPassword, newPassword, currentUser);
-          passwordForm.reset();
-          ui.showToast("Password updated successfully.", "success");
-        } catch (error) {
-          ui.showToast(error.message || "Unable to update password.", "error");
-        }
+        managers.user
+          .updateOwnPassword(currentUser.id, currentPassword, newPassword, currentUser)
+          .then(function () {
+            passwordForm.reset();
+            ui.showToast("Password updated successfully.", "success");
+          })
+          .catch(function (error) {
+            ui.showToast(error.message || "Unable to update password.", "error");
+          });
       });
     }
   }

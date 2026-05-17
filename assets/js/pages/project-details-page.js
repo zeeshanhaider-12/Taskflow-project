@@ -303,15 +303,19 @@
             ui.showToast("End date cannot be earlier than start date.", "error");
             return;
           }
-          try {
-            managers.project.updateProject(project.id, payload, currentUser);
-            managers.project.saveProjectMembers(project.id, payload.memberIds, currentUser);
-            ui.closeModal();
-            ui.showToast("Project details updated.", "success");
-            render();
-          } catch (error) {
-            ui.showToast(error.message || "Unable to update the project.", "error");
-          }
+          managers.project
+            .updateProject(project.id, payload, currentUser)
+            .then(function () {
+              return managers.project.saveProjectMembers(project.id, payload.memberIds, currentUser);
+            })
+            .then(function () {
+              ui.closeModal();
+              ui.showToast("Project details updated.", "success");
+              render();
+            })
+            .catch(function (error) {
+              ui.showToast(error.message || "Unable to update the project.", "error");
+            });
         });
       });
     }

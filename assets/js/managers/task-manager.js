@@ -50,7 +50,7 @@
       "Only admins can create tasks."
     );
     let task = null;
-    updateDb((db) => {
+    return updateDb((db) => {
       const project = db.projects.find((item) => item.id === data.projectId);
       if (!project) {
         throw new Error("The selected project could not be found.");
@@ -89,12 +89,14 @@
         createdAt: nowIso(),
       });
       return db;
+    }).then(function () {
+      if (!task) {
+        return task;
+      }
+      return TaskFlow.managers.project.refreshProjectProgress(task.projectId).then(function () {
+        return task;
+      });
     });
-
-    if (task) {
-      TaskFlow.managers.project.refreshProjectProgress(task.projectId);
-    }
-    return task;
   }
 
   function updateTask(taskId, updates, currentUser) {
@@ -105,7 +107,7 @@
       "You do not have permission to update this task."
     );
     let projectId = "";
-    updateDb((db) => {
+    return updateDb((db) => {
       const task = db.tasks.find((item) => item.id === taskId);
       if (!task) return db;
       Object.assign(task, updates);
@@ -129,10 +131,12 @@
         createdAt: nowIso(),
       });
       return db;
+    }).then(function () {
+      if (!projectId) {
+        return;
+      }
+      return TaskFlow.managers.project.refreshProjectProgress(projectId);
     });
-    if (projectId) {
-      TaskFlow.managers.project.refreshProjectProgress(projectId);
-    }
   }
 
   function deleteTask(taskId, currentUser) {
@@ -142,7 +146,7 @@
       TaskFlow.permissions.canDeleteTask(currentUser),
       "Only admins can delete tasks."
     );
-    updateDb((db) => {
+    return updateDb((db) => {
       db.tasks = db.tasks.filter((item) => item.id !== taskId);
       db.comments = db.comments.filter((comment) => comment.taskId !== taskId);
       db.activityLogs.unshift({
@@ -155,8 +159,9 @@
         createdAt: nowIso(),
       });
       return db;
+    }).then(function () {
+      return TaskFlow.managers.project.refreshProjectProgress(task.projectId);
     });
-    TaskFlow.managers.project.refreshProjectProgress(task.projectId);
   }
 
   function updateTaskStatus(taskId, status, currentUser) {
@@ -166,7 +171,7 @@
       review: 85,
       done: 100,
     };
-    updateTask(taskId, { status, progress: statusProgressMap[status] || 0 }, currentUser);
+    return updateTask(taskId, { status, progress: statusProgressMap[status] || 0 }, currentUser);
   }
 
   function addSubtask(taskId, title, currentUser) {
@@ -176,7 +181,7 @@
       TaskFlow.permissions.canEditTask(currentUser, taskRecord),
       "You do not have permission to update this task."
     );
-    updateDb((db) => {
+    return updateDb((db) => {
       const task = db.tasks.find((item) => item.id === taskId);
       if (!task) return db;
       task.subtasks = task.subtasks || [];
@@ -206,7 +211,7 @@
       TaskFlow.permissions.canEditTask(currentUser, taskRecord),
       "You do not have permission to update this task."
     );
-    updateDb((db) => {
+    return updateDb((db) => {
       const task = db.tasks.find((item) => item.id === taskId);
       if (!task) return db;
       const subtask = (task.subtasks || []).find((item) => item.id === subtaskId);

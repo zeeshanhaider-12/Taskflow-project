@@ -32,7 +32,7 @@
       updatedAt: nowIso(),
       replies: [],
     };
-    updateDb((db) => {
+    return updateDb((db) => {
       db.comments.unshift(comment);
       db.activityLogs.unshift({
         id: uid("activity"),
@@ -59,7 +59,7 @@
     if (!TaskFlow.permissions.canComment(user, task)) {
       throw new Error("You do not have permission to reply on this task.");
     }
-    updateDb((db) => {
+    return updateDb((db) => {
       const comment = db.comments.find((item) => item.id === commentId);
       if (!comment) return db;
       comment.replies.push({
