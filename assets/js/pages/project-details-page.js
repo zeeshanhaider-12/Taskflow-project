@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, permissions, managers, utils, events } = window.TaskFlow;
+  const { auth, ui, permissions, managers, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("project-details.html");
   if (!currentUser) return;
 
@@ -303,6 +304,8 @@
             ui.showToast("End date cannot be earlier than start date.", "error");
             return;
           }
+          TaskFlow.forms.setFormBusy(form, true, "Saving...");
+
           managers.project
             .updateProject(project.id, payload, currentUser)
             .then(function () {
@@ -315,6 +318,10 @@
             })
             .catch(function (error) {
               ui.showToast(error.message || "Unable to update the project.", "error");
+            })
+            .finally(function () {
+              TaskFlow.forms.setFormBusy(form, false);
+              ui.hidePageLoader();
             });
         });
       });

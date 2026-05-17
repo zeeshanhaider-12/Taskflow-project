@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, managers, storage, utils, events } = window.TaskFlow;
+  const { auth, ui, managers, storage, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("timeline.html");
   if (!currentUser) return;
 
@@ -68,6 +69,8 @@
         ui.showToast("Due date cannot be earlier than start date.", "error");
         return;
       }
+      TaskFlow.forms.setFormBusy(form, true, "Saving...");
+
       managers.task
         .updateTask(taskId, { startDate, dueDate }, currentUser)
         .then(function () {
@@ -77,6 +80,10 @@
         })
         .catch(function (error) {
           ui.showToast(error.message || "Unable to update timeline dates.", "error");
+        })
+        .finally(function () {
+          TaskFlow.forms.setFormBusy(form, false);
+          ui.hidePageLoader();
         });
     });
   }

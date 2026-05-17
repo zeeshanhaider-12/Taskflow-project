@@ -1,6 +1,6 @@
 (function () {
   const TaskFlow = (window.TaskFlow = window.TaskFlow || {});
-  const { uid, nowIso, initials } = TaskFlow.utils;
+  const { uid, nowIso, initials, asPromise } = TaskFlow.utils;
   const { readDb, updateDb } = TaskFlow.storage;
 
   function normalizeEmail(email) {
@@ -46,103 +46,123 @@
   }
 
   function createUser(data, currentUser) {
-    assertTeamManager(currentUser, "Only admins can create users.");
-    const user = {
-      id: uid("user"),
-      name: data.name.trim(),
-      email: normalizeEmail(data.email),
-      password: data.password.trim(),
-      role: data.role || "user",
-      avatar: initials(data.name),
-      status: "active",
-      createdAt: nowIso(),
-    };
-    return updateDb((db) => {
-      user.email = ensureEmailAvailable(db, user.email, "");
-      db.users.push(user);
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "user_created",
-        actorId: currentUser.id,
-        message: `Created user ${user.name}`,
+    return asPromise(function () {
+      assertTeamManager(currentUser, "Only admins can create users.");
+      const user = {
+        id: uid("user"),
+        name: data.name.trim(),
+        email: normalizeEmail(data.email),
+        password: data.password.trim(),
+        role: data.role || "user",
+        avatar: initials(data.name),
+        status: "active",
         createdAt: nowIso(),
+      };
+      return updateDb(
+        function (db) {
+          user.email = ensureEmailAvailable(db, user.email, "");
+          db.users.push(user);
+          db.activityLogs.unshift({
+            id: uid("activity"),
+            type: "user_created",
+            actorId: currentUser.id,
+            message: `Created user ${user.name}`,
+            createdAt: nowIso(),
+          });
+          return db;
+        },
+        { scope: ["users", "activityLogs"] }
+      ).then(function () {
+        return user;
       });
-      return db;
-    }).then(function () {
-      return user;
     });
   }
 
   function updateUser(userId, updates, currentUser) {
-    assertTeamManager(currentUser, "Only admins can update users.");
-    return updateDb((db) => {
-      const user = db.users.find((item) => item.id === userId);
-      if (!user) return db;
-      if (updates.email !== undefined) {
-        updates.email = ensureEmailAvailable(db, updates.email, user.id);
-      }
-      Object.assign(user, updates);
-      if (updates.name !== undefined) {
-        user.avatar = initials(user.name);
-      }
-      const shouldRemoveFromAssignments = user.role === "admin" || user.status !== "active";
-      if (shouldRemoveFromAssignments) {
-        db.projectMembers = db.projectMembers.filter((member) => member.userId !== user.id);
-        db.tasks.forEach((task) => {
-          task.assignedTo = (task.assignedTo || []).filter((assignedId) => assignedId !== user.id);
+    return asPromise(function () {
+      assertTeamManager(currentUser, "Only admins can update users.");
+      return updateDb(
+      function (db) {
+        const user = db.users.find((item) => item.id === userId);
+        if (!user) return db;
+        if (updates.email !== undefined) {
+          updates.email = ensureEmailAvailable(db, updates.email, user.id);
+        }
+        Object.assign(user, updates);
+        if (updates.name !== undefined) {
+          user.avatar = initials(user.name);
+        }
+        const shouldRemoveFromAssignments = user.role === "admin" || user.status !== "active";
+        if (shouldRemoveFromAssignments) {
+          db.projectMembers = db.projectMembers.filter((member) => member.userId !== user.id);
+          db.tasks.forEach((task) => {
+            task.assignedTo = (task.assignedTo || []).filter((assignedId) => assignedId !== user.id);
+          });
+        }
+        db.activityLogs.unshift({
+          id: uid("activity"),
+          type: "user_updated",
+          actorId: currentUser.id,
+          message: `Updated user ${user.name}`,
+          createdAt: nowIso(),
         });
-      }
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "user_updated",
-        actorId: currentUser.id,
-        message: `Updated user ${user.name}`,
-        createdAt: nowIso(),
-      });
-      return db;
+        return db;
+      },
+      { scope: ["users", "projectMembers", "tasks", "activityLogs"], syncDeletes: true }
+      );
     });
   }
 
   function updateOwnProfile(userId, updates, currentUser) {
-    assertOwnAccount(userId, currentUser, "You can only update your own profile.");
-    return updateDb((db) => {
-      const user = db.users.find((item) => item.id === userId);
-      if (!user) return db;
-      if (updates.email !== undefined) {
-        user.email = ensureEmailAvailable(db, updates.email, user.id);
-      }
-      if (updates.name !== undefined) {
-        user.name = String(updates.name).trim();
-        user.avatar = initials(user.name);
-      }
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "profile_updated",
-        actorId: currentUser.id,
-        message: `Updated profile for ${user.name}`,
-        createdAt: nowIso(),
-      });
-      return db;
+    return asPromise(function () {
+      assertOwnAccount(userId, currentUser, "You can only update your own profile.");
+      return updateDb(
+      function (db) {
+        const user = db.users.find((item) => item.id === userId);
+        if (!user) return db;
+        if (updates.email !== undefined) {
+          user.email = ensureEmailAvailable(db, updates.email, user.id);
+        }
+        if (updates.name !== undefined) {
+          user.name = String(updates.name).trim();
+          user.avatar = initials(user.name);
+        }
+        db.activityLogs.unshift({
+          id: uid("activity"),
+          type: "profile_updated",
+          actorId: currentUser.id,
+          message: `Updated profile for ${user.name}`,
+          createdAt: nowIso(),
+        });
+        return db;
+      },
+      { scope: ["users", "activityLogs"] }
+      );
     });
   }
 
   function updateOwnPassword(userId, currentPassword, nextPassword, currentUser) {
-    assertOwnAccount(userId, currentUser, "You can only update your own password.");
-    return updateDb((db) => {
-      const user = db.users.find((item) => item.id === userId);
-      if (!user) return db;
-      if (user.password !== String(currentPassword || "").trim()) {
-        throw new Error("Current password is incorrect.");
-      }
-      user.password = String(nextPassword || "").trim();
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "password_updated",
-        actorId: currentUser.id,
-        message: `Updated password for ${user.name}`,
-        createdAt: nowIso(),
-      });
-      return db;
+    return asPromise(function () {
+      assertOwnAccount(userId, currentUser, "You can only update your own password.");
+      return updateDb(
+      function (db) {
+        const user = db.users.find((item) => item.id === userId);
+        if (!user) return db;
+        if (user.password !== String(currentPassword || "").trim()) {
+          throw new Error("Current password is incorrect.");
+        }
+        user.password = String(nextPassword || "").trim();
+        db.activityLogs.unshift({
+          id: uid("activity"),
+          type: "password_updated",
+          actorId: currentUser.id,
+          message: `Updated password for ${user.name}`,
+          createdAt: nowIso(),
+        });
+        return db;
+      },
+      { scope: ["users", "activityLogs"] }
+      );
     });
   }
 

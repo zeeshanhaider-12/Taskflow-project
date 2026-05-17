@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, managers, utils, events } = window.TaskFlow;
+  const { auth, ui, managers, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("dashboard.html");
   if (!currentUser) return;
 
@@ -176,7 +177,7 @@
         return;
       }
 
-      ui.setFormBusy(form, true, "Creating...");
+      TaskFlow.forms.setFormBusy(form, true, "Creating...");
 
       managers.project
         .createProject(payload, currentUser)
@@ -189,7 +190,7 @@
           ui.showToast(error.message || "Unable to create the project.", "error");
         })
         .finally(function () {
-          ui.setFormBusy(form, false);
+          TaskFlow.forms.setFormBusy(form, false);
           if (TaskFlow.ui && typeof TaskFlow.ui.hidePageLoader === "function") {
             TaskFlow.ui.hidePageLoader();
           }

@@ -1,5 +1,7 @@
 (function () {
-  const { auth, ui, permissions, managers, storage, utils, events } = window.TaskFlow;
+  const { auth, permissions, managers, storage, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
+  const ui = window.TaskFlow.ui;
   const currentUser = auth.requireAuth("board.html");
   if (!currentUser) return;
 
@@ -28,7 +30,7 @@
   let selectedProjectId = utils.getQueryParam("projectId") || storage.readPreferences().boardProjectId || "";
 
   function syncCurrentUser() {
-    const latestUser = auth.requireAuth("board.html");
+    const latestUser = auth.getCurrentUser();
     if (!latestUser) return null;
     Object.assign(currentUser, latestUser);
     return currentUser;
@@ -336,6 +338,9 @@
             })
             .catch(function (error) {
               ui.showToast(error.message || "Unable to delete the task.", "error");
+            })
+            .finally(function () {
+              ui.hidePageLoader();
             });
         }
       });
@@ -377,12 +382,19 @@
           return;
         }
 
+        if (!payload.projectId) {
+          ui.showToast("Select a project from the board dropdown first.", "error");
+          return;
+        }
+
         const existingTaskId = formData.get("taskId");
-        const savePromise = existingTaskId
+        TaskFlow.forms.setFormBusy(form, true, existingTaskId ? "Saving..." : "Creating...");
+
+        const saveResult = existingTaskId
           ? managers.task.updateTask(existingTaskId, payload, currentUser)
           : managers.task.createTask(payload, currentUser);
 
-        savePromise
+        TaskFlow.forms.ensurePromise(saveResult, "Task save did not start. Refresh the page with Ctrl+Shift+R.")
           .then(function () {
             ui.closeModal();
             ui.showToast(existingTaskId ? "Task updated." : "Task created.", "success");
@@ -390,6 +402,10 @@
           })
           .catch(function (error) {
             ui.showToast(error.message || "Unable to save the task.", "error");
+          })
+          .finally(function () {
+            TaskFlow.forms.setFormBusy(form, false);
+            ui.hidePageLoader();
           });
       });
     }
@@ -517,6 +533,15 @@
     const topbarCreateTaskButton = document.getElementById("topbar-add-task");
     if (topbarCreateTaskButton) {
       topbarCreateTaskButton.addEventListener("click", function () {
+        const projects = getVisibleProjects();
+        if (!projects.length) {
+          ui.showToast("Create a project first, then add tasks.", "error");
+          return;
+        }
+        if (!selectedProjectId) {
+          selectedProjectId = projects[0].id;
+          saveBoardPreference(selectedProjectId);
+        }
         openTaskModal("");
       });
     }
@@ -557,6 +582,9 @@
           })
           .catch(function (error) {
             ui.showToast(error.message || "Unable to update task status.", "error");
+          })
+          .finally(function () {
+            ui.hidePageLoader();
           });
       });
     });
@@ -564,7 +592,6 @@
 
   render();
   events.on("db:updated", function () {
-    if (!syncCurrentUser()) return;
     render();
   });
   events.on("session:updated", function () {

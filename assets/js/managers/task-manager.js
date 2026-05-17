@@ -1,7 +1,23 @@
 (function () {
   const TaskFlow = (window.TaskFlow = window.TaskFlow || {});
-  const { uid, nowIso, clamp, toInputDate } = TaskFlow.utils;
+  const utils = TaskFlow.utils;
+  const { uid, nowIso, clamp, toInputDate } = utils;
   const { readDb, updateDb } = TaskFlow.storage;
+
+  function asPromise(action) {
+    if (typeof utils.asPromise === "function") {
+      return utils.asPromise(action);
+    }
+    try {
+      return Promise.resolve(action());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  function applyProjectProgress(db, projectId) {
+    return TaskFlow.managers.project.applyProjectProgress(db, projectId);
+  }
 
   function assertTaskAccess(condition, message) {
     if (!condition) {
@@ -45,122 +61,129 @@
   }
 
   function createTask(data, currentUser) {
-    assertTaskAccess(
-      TaskFlow.permissions.canAssignTask(currentUser),
-      "Only admins can create tasks."
-    );
-    let task = null;
-    return updateDb((db) => {
-      const project = db.projects.find((item) => item.id === data.projectId);
-      if (!project) {
-        throw new Error("The selected project could not be found.");
-      }
-      task = {
-        id: uid("task"),
-        projectId: data.projectId,
-        title: data.title.trim(),
-        description: data.description.trim(),
-        status: data.status || "todo",
-        priority: data.priority || "medium",
-        assignedTo: sanitizeAssignedUsers(db, data.assignedTo),
-        createdBy: currentUser.id,
-        startDate: data.startDate,
-        dueDate: data.dueDate,
-        estimatedHours: Number(data.estimatedHours || 0),
-        actualHours: Number(data.actualHours || 0),
-        progress: clamp(data.progress || 0, 0, 100),
-        subtasks: [],
-        createdAt: nowIso(),
-        updatedAt: nowIso(),
-      };
+    return asPromise(function () {
+      assertTaskAccess(
+        TaskFlow.permissions.canAssignTask(currentUser),
+        "Only admins can create tasks."
+      );
+      let task = null;
+      return updateDb(
+      function (db) {
+        const project = db.projects.find((item) => item.id === data.projectId);
+        if (!project) {
+          throw new Error("The selected project could not be found.");
+        }
+        task = {
+          id: uid("task"),
+          projectId: data.projectId,
+          title: String(data.title || "").trim(),
+          description: String(data.description || "").trim(),
+          status: data.status || "todo",
+          priority: data.priority || "medium",
+          assignedTo: sanitizeAssignedUsers(db, data.assignedTo),
+          createdBy: currentUser.id,
+          startDate: data.startDate,
+          dueDate: data.dueDate,
+          estimatedHours: Number(data.estimatedHours || 0),
+          actualHours: Number(data.actualHours || 0),
+          progress: clamp(data.progress || 0, 0, 100),
+          subtasks: [],
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        };
 
-      if (task.progress === 100) {
-        task.status = "done";
-      }
+        if (task.progress === 100) {
+          task.status = "done";
+        }
 
-      db.tasks.push(task);
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "task_created",
-        actorId: currentUser.id,
-        projectId: task.projectId,
-        taskId: task.id,
-        message: `Created task ${task.title}`,
-        createdAt: nowIso(),
-      });
-      return db;
-    }).then(function () {
-      if (!task) {
-        return task;
-      }
-      return TaskFlow.managers.project.refreshProjectProgress(task.projectId).then(function () {
+        db.tasks.push(task);
+        db.activityLogs.unshift({
+          id: uid("activity"),
+          type: "task_created",
+          actorId: currentUser.id,
+          projectId: task.projectId,
+          taskId: task.id,
+          message: `Created task ${task.title}`,
+          createdAt: nowIso(),
+        });
+        applyProjectProgress(db, task.projectId);
+        return db;
+      },
+      { scope: ["tasks", "projects", "activityLogs"] }
+    ).then(function () {
         return task;
       });
     });
   }
 
   function updateTask(taskId, updates, currentUser) {
-    const existingTask = getTaskById(taskId);
-    assertTaskAccess(existingTask, "The selected task could not be found.");
-    assertTaskAccess(
-      TaskFlow.permissions.canEditTask(currentUser, existingTask),
-      "You do not have permission to update this task."
-    );
-    let projectId = "";
-    return updateDb((db) => {
-      const task = db.tasks.find((item) => item.id === taskId);
-      if (!task) return db;
-      Object.assign(task, updates);
-      task.assignedTo = sanitizeAssignedUsers(db, task.assignedTo);
-      task.progress = clamp(task.progress || 0, 0, 100);
-      if (task.progress === 100) {
-        task.status = "done";
-      }
-      if (task.status === "done" && task.progress < 100) {
-        task.progress = 100;
-      }
-      task.updatedAt = nowIso();
-      projectId = task.projectId;
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "task_updated",
-        actorId: currentUser.id,
-        projectId: task.projectId,
-        taskId: task.id,
-        message: `Updated task ${task.title}`,
-        createdAt: nowIso(),
-      });
-      return db;
-    }).then(function () {
-      if (!projectId) {
-        return;
-      }
-      return TaskFlow.managers.project.refreshProjectProgress(projectId);
+    return asPromise(function () {
+      const existingTask = getTaskById(taskId);
+      assertTaskAccess(existingTask, "The selected task could not be found.");
+      assertTaskAccess(
+        TaskFlow.permissions.canEditTask(currentUser, existingTask),
+        "You do not have permission to update this task."
+      );
+      let projectId = "";
+      return updateDb(
+        function (db) {
+          const task = db.tasks.find((item) => item.id === taskId);
+          if (!task) return db;
+          Object.assign(task, updates);
+          task.assignedTo = sanitizeAssignedUsers(db, task.assignedTo);
+          task.progress = clamp(task.progress || 0, 0, 100);
+          if (task.progress === 100) {
+            task.status = "done";
+          }
+          if (task.status === "done" && task.progress < 100) {
+            task.progress = 100;
+          }
+          task.updatedAt = nowIso();
+          projectId = task.projectId;
+          db.activityLogs.unshift({
+            id: uid("activity"),
+            type: "task_updated",
+            actorId: currentUser.id,
+            projectId: task.projectId,
+            taskId: task.id,
+            message: `Updated task ${task.title}`,
+            createdAt: nowIso(),
+          });
+          applyProjectProgress(db, projectId);
+          return db;
+        },
+        { scope: ["tasks", "projects", "activityLogs"] }
+      );
     });
   }
 
   function deleteTask(taskId, currentUser) {
-    const task = getTaskById(taskId);
-    assertTaskAccess(task, "The selected task could not be found.");
-    assertTaskAccess(
-      TaskFlow.permissions.canDeleteTask(currentUser),
-      "Only admins can delete tasks."
-    );
-    return updateDb((db) => {
-      db.tasks = db.tasks.filter((item) => item.id !== taskId);
-      db.comments = db.comments.filter((comment) => comment.taskId !== taskId);
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "task_deleted",
-        actorId: currentUser.id,
-        projectId: task.projectId,
-        taskId: task.id,
-        message: `Deleted task ${task.title}`,
-        createdAt: nowIso(),
-      });
-      return db;
-    }).then(function () {
-      return TaskFlow.managers.project.refreshProjectProgress(task.projectId);
+    return asPromise(function () {
+      const task = getTaskById(taskId);
+      assertTaskAccess(task, "The selected task could not be found.");
+      assertTaskAccess(
+        TaskFlow.permissions.canDeleteTask(currentUser),
+        "Only admins can delete tasks."
+      );
+      const projectId = task.projectId;
+      return updateDb(
+      function (db) {
+        db.tasks = db.tasks.filter((item) => item.id !== taskId);
+        db.comments = db.comments.filter((comment) => comment.taskId !== taskId);
+        db.activityLogs.unshift({
+          id: uid("activity"),
+          type: "task_deleted",
+          actorId: currentUser.id,
+          projectId: task.projectId,
+          taskId: task.id,
+          message: `Deleted task ${task.title}`,
+          createdAt: nowIso(),
+        });
+        applyProjectProgress(db, projectId);
+        return db;
+      },
+      { scope: ["tasks", "comments", "projects", "activityLogs"], syncDeletes: true }
+      );
     });
   }
 
@@ -175,59 +198,69 @@
   }
 
   function addSubtask(taskId, title, currentUser) {
-    const taskRecord = getTaskById(taskId);
-    assertTaskAccess(taskRecord, "The selected task could not be found.");
-    assertTaskAccess(
-      TaskFlow.permissions.canEditTask(currentUser, taskRecord),
-      "You do not have permission to update this task."
-    );
-    return updateDb((db) => {
-      const task = db.tasks.find((item) => item.id === taskId);
-      if (!task) return db;
-      task.subtasks = task.subtasks || [];
-      task.subtasks.push({
-        id: uid("subtask"),
-        title: title.trim(),
-        completed: false,
-      });
-      task.updatedAt = nowIso();
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "subtask_added",
-        actorId: currentUser.id,
-        projectId: task.projectId,
-        taskId: task.id,
-        message: `Added subtask to ${task.title}`,
-        createdAt: nowIso(),
-      });
-      return db;
+    return asPromise(function () {
+      const taskRecord = getTaskById(taskId);
+      assertTaskAccess(taskRecord, "The selected task could not be found.");
+      assertTaskAccess(
+        TaskFlow.permissions.canEditTask(currentUser, taskRecord),
+        "You do not have permission to update this task."
+      );
+      return updateDb(
+        function (db) {
+          const task = db.tasks.find((item) => item.id === taskId);
+          if (!task) return db;
+          task.subtasks = task.subtasks || [];
+          task.subtasks.push({
+            id: uid("subtask"),
+            title: title.trim(),
+            completed: false,
+          });
+          task.updatedAt = nowIso();
+          db.activityLogs.unshift({
+            id: uid("activity"),
+            type: "subtask_added",
+            actorId: currentUser.id,
+            projectId: task.projectId,
+            taskId: task.id,
+            message: `Added subtask to ${task.title}`,
+            createdAt: nowIso(),
+          });
+          return db;
+        },
+        { scope: ["tasks", "activityLogs"] }
+      );
     });
   }
 
   function toggleSubtask(taskId, subtaskId, currentUser) {
-    const taskRecord = getTaskById(taskId);
-    assertTaskAccess(taskRecord, "The selected task could not be found.");
-    assertTaskAccess(
-      TaskFlow.permissions.canEditTask(currentUser, taskRecord),
-      "You do not have permission to update this task."
-    );
-    return updateDb((db) => {
-      const task = db.tasks.find((item) => item.id === taskId);
-      if (!task) return db;
-      const subtask = (task.subtasks || []).find((item) => item.id === subtaskId);
-      if (!subtask) return db;
-      subtask.completed = !subtask.completed;
-      task.updatedAt = nowIso();
-      db.activityLogs.unshift({
-        id: uid("activity"),
-        type: "subtask_toggled",
-        actorId: currentUser.id,
-        projectId: task.projectId,
-        taskId: task.id,
-        message: `Updated subtask on ${task.title}`,
-        createdAt: nowIso(),
-      });
-      return db;
+    return asPromise(function () {
+      const taskRecord = getTaskById(taskId);
+      assertTaskAccess(taskRecord, "The selected task could not be found.");
+      assertTaskAccess(
+        TaskFlow.permissions.canEditTask(currentUser, taskRecord),
+        "You do not have permission to update this task."
+      );
+      return updateDb(
+      function (db) {
+        const task = db.tasks.find((item) => item.id === taskId);
+        if (!task) return db;
+        const subtask = (task.subtasks || []).find((item) => item.id === subtaskId);
+        if (!subtask) return db;
+        subtask.completed = !subtask.completed;
+        task.updatedAt = nowIso();
+        db.activityLogs.unshift({
+          id: uid("activity"),
+          type: "subtask_toggled",
+          actorId: currentUser.id,
+          projectId: task.projectId,
+          taskId: task.id,
+          message: `Updated subtask on ${task.title}`,
+          createdAt: nowIso(),
+        });
+        return db;
+      },
+      { scope: ["tasks", "activityLogs"] }
+      );
     });
   }
 

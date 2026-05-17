@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, permissions, managers, utils, events } = window.TaskFlow;
+  const { auth, ui, permissions, managers, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("projects.html");
   if (!currentUser) return;
 
@@ -160,7 +161,7 @@
       }
 
       const projectId = formData.get("projectId");
-      ui.setFormBusy(form, true, projectId ? "Saving..." : "Creating...");
+      TaskFlow.forms.setFormBusy(form, true, projectId ? "Saving..." : "Creating...");
 
       const savePromise = projectId
         ? managers.project
@@ -183,7 +184,7 @@
           ui.showToast(error.message || "Unable to save the project.", "error");
         })
         .finally(function () {
-          ui.setFormBusy(form, false);
+          TaskFlow.forms.setFormBusy(form, false);
           if (TaskFlow.ui && typeof TaskFlow.ui.hidePageLoader === "function") {
             TaskFlow.ui.hidePageLoader();
           }
@@ -311,6 +312,9 @@
             })
             .catch(function (error) {
               ui.showToast(error.message || "Unable to delete the project.", "error");
+            })
+            .finally(function () {
+              ui.hidePageLoader();
             });
         }
       });

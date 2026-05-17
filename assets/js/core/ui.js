@@ -257,6 +257,42 @@
     }, 3200);
   }
 
+  function showError(error, fallbackMessage) {
+    const message = TaskFlow.utils
+      ? TaskFlow.utils.errorMessage(error, fallbackMessage)
+      : fallbackMessage || "Something went wrong.";
+    showToast(message, "error");
+  }
+
+  function bindGlobalErrorHandlers() {
+    if (window.__taskflowGlobalErrorsBound) return;
+    window.__taskflowGlobalErrorsBound = true;
+
+    window.addEventListener("unhandledrejection", function (event) {
+      const reason = event.reason;
+      if (!reason || reason._taskflowHandled) return;
+      event.preventDefault();
+      reason._taskflowHandled = true;
+      showError(reason, "Unable to complete the request.");
+      if (TaskFlow.storage && typeof TaskFlow.storage.clearSavingUi === "function") {
+        TaskFlow.storage.clearSavingUi();
+      } else {
+        hidePageLoader();
+      }
+    });
+
+    window.addEventListener("error", function (event) {
+      if (!event.error || event.error._taskflowHandled) return;
+      event.error._taskflowHandled = true;
+      showError(event.error, "Something went wrong.");
+      if (TaskFlow.storage && typeof TaskFlow.storage.clearSavingUi === "function") {
+        TaskFlow.storage.clearSavingUi();
+      } else {
+        hidePageLoader();
+      }
+    });
+  }
+
   function openModal(html, small) {
     const overlay = document.getElementById("modal-overlay");
     if (!overlay) return;
@@ -333,6 +369,7 @@
     applyShellTheme,
     renderShell,
     showToast,
+    showError,
     showPageLoader,
     hidePageLoader,
     navigateWithLoader,
@@ -344,18 +381,84 @@
     renderEmptyState,
   };
 
+  function formsEnsurePromise(value, fallbackMessage) {
+    if (value && typeof value.then === "function") {
+      return value;
+    }
+    return Promise.reject(
+      new Error(
+        fallbackMessage ||
+          "Unable to save. Press Ctrl+Shift+R to refresh the page."
+      )
+    );
+  }
+
+  function patchUtilsHelpers() {
+    TaskFlow.utils = TaskFlow.utils || {};
+    const utilsApi = TaskFlow.utils;
+    if (typeof utilsApi.setFormBusy !== "function") {
+      utilsApi.setFormBusy = setFormBusy;
+    }
+    if (typeof utilsApi.ensurePromise !== "function") {
+      utilsApi.ensurePromise = formsEnsurePromise;
+    }
+    if (typeof utilsApi.showError !== "function") {
+      utilsApi.showError = showError;
+    }
+    if (typeof utilsApi.asPromise !== "function") {
+      utilsApi.asPromise = function (action) {
+        try {
+          return Promise.resolve(action());
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      };
+    }
+  }
+
+  patchUtilsHelpers();
+
+  TaskFlow.forms = {
+    setFormBusy: function (form, isBusy, busyLabel) {
+      patchUtilsHelpers();
+      const utilsApi = TaskFlow.utils;
+      if (utilsApi && typeof utilsApi.setFormBusy === "function") {
+        return utilsApi.setFormBusy(form, isBusy, busyLabel);
+      }
+      return setFormBusy(form, isBusy, busyLabel);
+    },
+    ensurePromise: function (value, fallbackMessage) {
+      patchUtilsHelpers();
+      const utilsApi = TaskFlow.utils;
+      if (utilsApi && typeof utilsApi.ensurePromise === "function") {
+        return utilsApi.ensurePromise(value, fallbackMessage);
+      }
+      return formsEnsurePromise(value, fallbackMessage);
+    },
+    showError: function (error, fallbackMessage) {
+      patchUtilsHelpers();
+      const utilsApi = TaskFlow.utils;
+      if (utilsApi && typeof utilsApi.showError === "function") {
+        return utilsApi.showError(error, fallbackMessage);
+      }
+      return showError(error, fallbackMessage);
+    },
+  };
+
   if (document.readyState === "loading") {
     document.addEventListener(
       "DOMContentLoaded",
       function () {
         startSelectEnhancer();
         bindPageLoaderNavigation();
+        bindGlobalErrorHandlers();
       },
       { once: true }
     );
   } else {
     startSelectEnhancer();
     bindPageLoaderNavigation();
+    bindGlobalErrorHandlers();
   }
 
   if (TaskFlow.events && typeof TaskFlow.events.on === "function") {

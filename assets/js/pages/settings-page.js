@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, managers, utils, events } = window.TaskFlow;
+  const { auth, ui, managers, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("settings.html");
   if (!currentUser) return;
 
@@ -81,6 +82,8 @@
       profileForm.addEventListener("submit", function (event) {
         event.preventDefault();
         const formData = new FormData(profileForm);
+        TaskFlow.forms.setFormBusy(profileForm, true, "Saving...");
+
         managers.user
           .updateOwnProfile(
             currentUser.id,
@@ -96,6 +99,10 @@
           })
           .catch(function (error) {
             ui.showToast(error.message || "Unable to update profile.", "error");
+          })
+          .finally(function () {
+            TaskFlow.forms.setFormBusy(profileForm, false);
+            ui.hidePageLoader();
           });
       });
     }
@@ -119,6 +126,8 @@
           return;
         }
 
+        TaskFlow.forms.setFormBusy(passwordForm, true, "Saving...");
+
         managers.user
           .updateOwnPassword(currentUser.id, currentPassword, newPassword, currentUser)
           .then(function () {
@@ -127,6 +136,10 @@
           })
           .catch(function (error) {
             ui.showToast(error.message || "Unable to update password.", "error");
+          })
+          .finally(function () {
+            TaskFlow.forms.setFormBusy(passwordForm, false);
+            ui.hidePageLoader();
           });
       });
     }

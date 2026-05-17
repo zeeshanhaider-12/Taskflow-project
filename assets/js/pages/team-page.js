@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, managers, permissions, utils, events } = window.TaskFlow;
+  const { auth, ui, managers, permissions, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("team.html");
   if (!currentUser) return;
 
@@ -14,7 +15,7 @@
   const pageContent = document.getElementById("page-content");
 
   function syncCurrentUser() {
-    const latestUser = auth.requireAuth("team.html");
+    const latestUser = auth.getCurrentUser();
     if (!latestUser) return null;
     Object.assign(currentUser, latestUser);
     return currentUser;
@@ -66,15 +67,19 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       const formData = new FormData(form);
-      managers.user
-        .createUser(
-          {
-            name: formData.get("name"),
-            email: formData.get("email"),
-            password: formData.get("password"),
-            role: formData.get("role"),
-          },
-          currentUser
+      TaskFlow.forms.setFormBusy(form, true, "Creating...");
+
+      TaskFlow.forms.ensurePromise(
+          managers.user.createUser(
+            {
+              name: formData.get("name"),
+              email: formData.get("email"),
+              password: formData.get("password"),
+              role: formData.get("role"),
+            },
+            currentUser
+          ),
+          "User save did not start. Refresh the page with Ctrl+Shift+R."
         )
         .then(function () {
           ui.closeModal();
@@ -82,7 +87,11 @@
           render();
         })
         .catch(function (error) {
-          ui.showToast(error.message || "Unable to create the user.", "error");
+          TaskFlow.forms.showError(error, "Unable to create the user.");
+        })
+        .finally(function () {
+          TaskFlow.forms.setFormBusy(form, false);
+          if (ui.hidePageLoader) ui.hidePageLoader();
         });
     });
   }
@@ -246,6 +255,9 @@
           })
           .catch(function (error) {
             ui.showToast(error.message || "Unable to update the user role.", "error");
+          })
+          .finally(function () {
+            ui.hidePageLoader();
           });
       });
     });
@@ -267,6 +279,9 @@
           })
           .catch(function (error) {
             ui.showToast(error.message || "Unable to update the user status.", "error");
+          })
+          .finally(function () {
+            ui.hidePageLoader();
           });
       });
     });

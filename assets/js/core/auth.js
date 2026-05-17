@@ -62,7 +62,9 @@
       return null;
     }
 
-    loadDatabase();
+    if (!TaskFlow.storage.hasDbCache()) {
+      loadDatabase();
+    }
 
     if (pageName && !canAccessPage(user, pageName)) {
       window.location.href = "dashboard.html";

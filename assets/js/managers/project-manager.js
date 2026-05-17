@@ -1,6 +1,6 @@
 (function () {
   const TaskFlow = (window.TaskFlow = window.TaskFlow || {});
-  const { uid, nowIso, clone } = TaskFlow.utils;
+  const { uid, nowIso, clone, asPromise } = TaskFlow.utils;
   const { readDb, updateDb } = TaskFlow.storage;
   const PROJECT_STATUSES = ["planning", "in_progress", "completed"];
 
@@ -84,8 +84,9 @@
   }
 
   function createProject(data, currentUser) {
-    assertProjectManager(currentUser, "Only admins can create projects.");
-    const nextProject = {
+    return asPromise(function () {
+      assertProjectManager(currentUser, "Only admins can create projects.");
+      const nextProject = {
       id: uid("proj"),
       name: data.name.trim(),
       description: data.description.trim(),
@@ -137,13 +138,15 @@
     },
       { scope: ["projects", "projectMembers", "activityLogs"] }
     ).then(function () {
-      return nextProject;
+        return nextProject;
+      });
     });
   }
 
   function updateProject(projectId, updates, currentUser) {
-    assertProjectManager(currentUser, "Only admins can update projects.");
-    return updateDb((db) => {
+    return asPromise(function () {
+      assertProjectManager(currentUser, "Only admins can update projects.");
+      return updateDb((db) => {
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) return db;
       project.name = String(updates.name !== undefined ? updates.name : project.name).trim();
@@ -171,12 +174,14 @@
         createdAt: nowIso(),
       });
       return db;
+    }, { scope: ["projects", "activityLogs"] });
     });
   }
 
   function saveProjectMembers(projectId, memberIds, currentUser) {
-    assertProjectManager(currentUser, "Only admins can update project members.");
-    return updateDb((db) => {
+    return asPromise(function () {
+      assertProjectManager(currentUser, "Only admins can update project members.");
+      return updateDb((db) => {
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) return db;
       const existingIds = db.projectMembers
@@ -224,12 +229,14 @@
         createdAt: nowIso(),
       });
       return db;
+    }, { scope: ["projectMembers", "tasks", "activityLogs"], syncDeletes: true });
     });
   }
 
   function deleteProject(projectId, currentUser) {
-    assertProjectManager(currentUser, "Only admins can delete projects.");
-    return updateDb((db) => {
+    return asPromise(function () {
+      assertProjectManager(currentUser, "Only admins can delete projects.");
+      return updateDb((db) => {
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) return db;
       db.projects = db.projects.filter((project) => project.id !== projectId);
@@ -246,30 +253,39 @@
         createdAt: nowIso(),
       });
       return db;
+    }, {
+      scope: ["projects", "tasks", "comments", "projectMembers", "activityLogs"],
+      syncDeletes: true,
+    });
     });
   }
 
-  function refreshProjectProgress(projectId) {
-    const db = readDb();
+  function applyProjectProgress(db, projectId) {
     const projectTasks = db.tasks.filter((task) => task.projectId === projectId);
     const progress = projectTasks.length
       ? Math.round(
           projectTasks.reduce((sum, task) => sum + Number(task.progress || 0), 0) / projectTasks.length
         )
       : 0;
-    return updateDb((nextDb) => {
-      const project = nextDb.projects.find((item) => item.id === projectId);
-      if (project) {
-        project.progress = progress;
-        project.updatedAt = nowIso();
-        if (progress === 100) {
-          project.status = "completed";
-        }
+    const project = db.projects.find((item) => item.id === projectId);
+    if (project) {
+      project.progress = progress;
+      project.updatedAt = nowIso();
+      if (progress === 100) {
+        project.status = "completed";
       }
-      return nextDb;
-    }).then(function () {
-      return progress;
-    });
+    }
+    return progress;
+  }
+
+  function refreshProjectProgress(projectId) {
+    return updateDb(
+      function (db) {
+        applyProjectProgress(db, projectId);
+        return db;
+      },
+      { scope: ["projects"] }
+    );
   }
 
   function getProjectStats(projectId) {
@@ -297,6 +313,7 @@
     saveProjectMembers,
     deleteProject,
     refreshProjectProgress,
+    applyProjectProgress,
     getProjectStats,
     PROJECT_STATUSES,
     normalizeProjectStatus,

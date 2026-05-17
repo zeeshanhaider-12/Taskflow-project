@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, managers, storage, utils, events } = window.TaskFlow;
+  const { auth, ui, managers, storage, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("notifications.html");
   if (!currentUser) return;
 

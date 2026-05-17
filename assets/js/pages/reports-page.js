@@ -1,5 +1,6 @@
 (function () {
-  const { auth, ui, managers, utils, events } = window.TaskFlow;
+  const { auth, ui, managers, events } = window.TaskFlow;
+  const utils = window.TaskFlow.utils;
   const currentUser = auth.requireAuth("reports.html");
   if (!currentUser) return;
 

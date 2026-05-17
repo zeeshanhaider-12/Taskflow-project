@@ -9,6 +9,7 @@
       "board.html",
       "timeline.html",
       "activity.html",
+      "notifications.html",
       "reports.html",
       "team.html",
       "settings.html",
@@ -20,6 +21,7 @@
       "board.html",
       "timeline.html",
       "activity.html",
+      "notifications.html",
       "settings.html",
     ],
   };
@@ -86,6 +88,7 @@
       { key: "board", label: "Task Board", href: "board.html" },
       { key: "timeline", label: "Timeline", href: "timeline.html" },
       { key: "activity", label: "Activity", href: "activity.html" },
+      { key: "notifications", label: "Notifications", href: "notifications.html" },
       { key: "reports", label: "Reports", href: "reports.html" },
       { key: "settings", label: "Settings", href: "settings.html" },
     ];

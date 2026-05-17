@@ -125,6 +125,68 @@
     });
   }
 
+  function asPromise(action) {
+    try {
+      return Promise.resolve(action());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  function errorMessage(error, fallback) {
+    if (!error) return fallback || "Something went wrong.";
+    if (typeof error === "string") return error;
+    return error.message || fallback || "Something went wrong.";
+  }
+
+  function setFormBusy(form, isBusy, busyLabel) {
+    const uiApi = window.TaskFlow && window.TaskFlow.ui;
+    if (uiApi && typeof uiApi.setFormBusy === "function") {
+      uiApi.setFormBusy(form, isBusy, busyLabel);
+      return;
+    }
+    if (!form) return;
+    const submitButton = form.querySelector('[type="submit"]');
+    if (!submitButton) return;
+    if (isBusy) {
+      if (!submitButton.dataset.defaultLabel) {
+        submitButton.dataset.defaultLabel = submitButton.textContent || "Save";
+      }
+      submitButton.disabled = true;
+      submitButton.textContent = busyLabel || "Saving...";
+      form.querySelectorAll("input, select, textarea, button").forEach(function (field) {
+        if (field !== submitButton) {
+          field.disabled = true;
+        }
+      });
+      return;
+    }
+    submitButton.disabled = false;
+    submitButton.textContent = submitButton.dataset.defaultLabel || submitButton.textContent;
+    form.querySelectorAll("input, select, textarea, button").forEach(function (field) {
+      field.disabled = false;
+    });
+  }
+
+  function ensurePromise(value, fallbackMessage) {
+    if (value && typeof value.then === "function") {
+      return value;
+    }
+    return Promise.reject(
+      new Error(fallbackMessage || "Unable to save. Press Ctrl+Shift+R to refresh the page.")
+    );
+  }
+
+  function showError(error, fallbackMessage) {
+    const uiApi = window.TaskFlow && window.TaskFlow.ui;
+    const message = errorMessage(error, fallbackMessage);
+    if (uiApi && typeof uiApi.showToast === "function") {
+      uiApi.showToast(message, "error");
+      return;
+    }
+    window.alert(message);
+  }
+
   function downloadJson(filename, data) {
     const blob = new Blob([JSON.stringify(data, null, 2)], {
       type: "application/json",
@@ -139,7 +201,7 @@
     URL.revokeObjectURL(url);
   }
 
-  TaskFlow.utils = {
+  TaskFlow.utils = Object.assign({}, TaskFlow.utils, {
     uid,
     nowIso,
     clone,
@@ -156,5 +218,10 @@
     setQueryParams,
     currency,
     downloadJson,
-  };
+    asPromise,
+    errorMessage,
+    setFormBusy,
+    ensurePromise,
+    showError,
+  });
 })();
